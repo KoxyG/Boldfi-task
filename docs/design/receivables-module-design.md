@@ -204,9 +204,11 @@ acknowledged, duplicate cleared.
 **Protection in the prototype:**
 - **Audit tables:** row-level triggers raise an exception on UPDATE and DELETE of
   `audit_log` and `security_event`. A statement-level trigger also blocks TRUNCATE on both.
-- **Financial tables:** triggers block DELETE (row level) and TRUNCATE (statement level) on
-  `receivable`, `financing` and `settlement`. Row-level DELETE triggers do not fire on
-  TRUNCATE, so both are needed.
+- **Financial tables:** triggers make `financing`, `settlement`, `verification`,
+  `document_reference` and `recovery_action` insert-only (no UPDATE, DELETE or TRUNCATE),
+  block DELETE and TRUNCATE on `receivable`, and freeze a receivable's invoice terms
+  (parties, number, amount, currency, dates) once it leaves DRAFT. Row-level DELETE triggers
+  do not fire on TRUNCATE, so statement-level TRUNCATE triggers are needed too.
 - **API:** no DELETE endpoints. No update endpoints for financing, settlement, verification
   or documents. Receivable PATCH works only in DRAFT.
 
