@@ -1,14 +1,15 @@
-import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
-import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { createValidationPipe } from './common/pipes/validation.factory';
 
 /** Shared by main.ts and the E2E tests so both run the same wiring. */
 export function configureApp(app: NestExpressApplication): void {
   const config = app.get(ConfigService);
 
+  // Without this, behind a load balancer every client has the proxy's IP (throttle keys, security_event.ip).
+  app.set('trust proxy', parseTrustProxy(config.getOrThrow<string>('TRUST_PROXY')));
   app.setGlobalPrefix('api/v1');
   app.useBodyParser('json', { limit: '1mb' });
   app.use(
@@ -33,9 +34,8 @@ export function configureApp(app: NestExpressApplication): void {
       .filter(Boolean),
   });
 
-  // Step 3 replaces this with the shared validation factory (field-level `details`).
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
-  app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalPipes(createValidationPipe());
+  // The exception filter is registered as APP_FILTER in AppModule (it needs SecurityEventService).
 
   const document = SwaggerModule.createDocument(
     app,
@@ -47,4 +47,10 @@ export function configureApp(app: NestExpressApplication): void {
       .build(),
   );
   SwaggerModule.setup('docs', app, document); // served at /docs (not under the api/v1 prefix)
+}
+
+function parseTrustProxy(value: string): boolean | number | string {
+  if (value === 'false') return false;
+  if (value === 'true') return true;
+  return /^\d+$/.test(value) ? Number(value) : value;
 }
