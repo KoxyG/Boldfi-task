@@ -1,6 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { AuditAction, Originator, Prisma, Role, SecurityEventType } from '@prisma/client';
-import { AuditService, fieldChanges } from '../audit/audit.service';
+import { AuditService, fieldChanges, FieldChanges } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth-user';
 import { Page, PaginationQuery } from '../common/dto/pagination.query';
 import { SecurityException } from '../common/exceptions/security.exception';
@@ -67,7 +67,6 @@ export abstract class PartyService {
   async update(id: string, dto: UpdatePartyDto, actor: AuthUser): Promise<Party> {
     this.assertAccess(this.canUpdate(actor, id), id);
     const patch = definedFields(dto);
-    this.assertContactOnly(patch, actor, id);
 
     return this.mapDuplicate(() =>
       this.prisma.$transaction(async (tx) => {
@@ -79,6 +78,7 @@ export abstract class PartyService {
 
         const before = await this.table(tx).findUniqueOrThrow({ where: { id } });
         const changes = fieldChanges(before, patch);
+        this.assertContactOnly(changes, actor, id); // only fields whose value really changes
         if (Object.keys(changes).length === 0) return before; // nothing changed: no write, no audit row
 
         const data = Object.fromEntries(Object.entries(changes).map(([k, c]) => [k, c.new]));
@@ -102,9 +102,9 @@ export abstract class PartyService {
     }
   }
 
-  private assertContactOnly(patch: Record<string, unknown>, actor: AuthUser, id: string): void {
+  private assertContactOnly(changes: FieldChanges, actor: AuthUser, id: string): void {
     if (actor.role === Role.ADMIN) return;
-    const blocked = Object.keys(patch).filter((k) => !CONTACT_FIELDS.includes(k));
+    const blocked = Object.keys(changes).filter((k) => !CONTACT_FIELDS.includes(k));
     if (blocked.length > 0) {
       throw new SecurityException(SecurityEventType.ACCESS_DENIED, 403, 'Only contact fields can be changed', {
         details: { entity: this.entity, entityId: id, fields: blocked },

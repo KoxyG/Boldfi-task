@@ -124,12 +124,26 @@ describe('Originators and debtors (Step 4)', () => {
       .expect(403);
     expectErrorShape(res.body, 403);
     const event = await prisma.securityEvent.findFirst({
-      where: { type: SecurityEventType.ACCESS_DENIED, createdAt: { gte: since } },
+      where: {
+        type: SecurityEventType.ACCESS_DENIED,
+        createdAt: { gte: since },
+        details: { path: ['entityId'], equals: ids.originator1 },
+      },
+      orderBy: { createdAt: 'desc' },
     });
     expect(event?.details).toMatchObject({ fields: ['companyName'] });
     expect(await prisma.originator.findUniqueOrThrow({ where: { id: ids.originator1 } })).toEqual(before);
   });
 
+  it('an owner may re-send unchanged non-contact fields alongside a contact change', async () => {
+    const current = await prisma.originator.findUniqueOrThrow({ where: { id: ids.originator1 } });
+    const res = await api()
+      .patch(`/api/v1/originators/${ids.originator1}`)
+      .set(await as('originator1'))
+      .send({ companyName: current.companyName, country: current.country, contactName: `Owner ${uniq()}` })
+      .expect(200);
+    expect(res.body.companyName).toBe(current.companyName);
+  });
 
   it.each(['originators', 'debtors'])('duplicate (registrationNumber, country) on %s → 409, case-insensitive', async (path) => {
     const party = newParty();
@@ -165,6 +179,7 @@ describe('Originators and debtors (Step 4)', () => {
     expect(res.body).toMatchObject({ page: 1, pageSize: 2, total: expect.any(Number) });
     expect(res.body.items.length).toBeLessThanOrEqual(2);
     await api().get('/api/v1/debtors?pageSize=101').set(await as('admin')).expect(400);
+    await api().get('/api/v1/debtors?page=10001').set(await as('admin')).expect(400);
   });
 
   it('admin gets 404 for an unknown id; a malformed id gets 400', async () => {
