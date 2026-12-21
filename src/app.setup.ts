@@ -8,6 +8,8 @@ import { createValidationPipe } from './common/pipes/validation.factory';
 export function configureApp(app: NestExpressApplication): void {
   const config = app.get(ConfigService);
 
+  // Without this, behind a load balancer every client has the proxy's IP (throttle keys, security_event.ip).
+  app.set('trust proxy', parseTrustProxy(config.getOrThrow<string>('TRUST_PROXY')));
   app.setGlobalPrefix('api/v1');
   app.useBodyParser('json', { limit: '1mb' });
   app.use(
@@ -45,4 +47,10 @@ export function configureApp(app: NestExpressApplication): void {
       .build(),
   );
   SwaggerModule.setup('docs', app, document); // served at /docs (not under the api/v1 prefix)
+}
+
+function parseTrustProxy(value: string): boolean | number | string {
+  if (value === 'false') return false;
+  if (value === 'true') return true;
+  return /^\d+$/.test(value) ? Number(value) : value;
 }

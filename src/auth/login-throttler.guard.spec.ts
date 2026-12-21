@@ -1,4 +1,15 @@
-import { loginThrottleKey } from './login-throttler.guard';
+import { loginAccountKey, loginThrottleKey } from './login-throttler.guard';
+
+describe('loginAccountKey', () => {
+  it('is the lowercased, trimmed email, whatever the IP', () => {
+    expect(loginAccountKey('  Admin@Demo.Local ')).toBe('admin@demo.local');
+  });
+
+  it('maps a missing or non-string email to an empty key', () => {
+    expect(loginAccountKey(undefined)).toBe('');
+    expect(loginAccountKey(42)).toBe('');
+  });
+});
 
 describe('loginThrottleKey', () => {
   it('combines IP and lowercased, trimmed email', () => {

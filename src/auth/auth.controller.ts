@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from './auth-user';
 import { AuthService } from './auth.service';
-import { CurrentUser, Public } from './decorators';
+import { ANY_ROLE, CurrentUser, Public, Roles } from './decorators';
 import { LoginDto } from './dto/login.dto';
 import { LoginThrottlerGuard } from './login-throttler.guard';
 
@@ -22,6 +22,7 @@ export class AuthController {
 
   /** The authenticated user's profile. */
   @ApiBearerAuth()
+  @Roles(...ANY_ROLE)
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user.id);

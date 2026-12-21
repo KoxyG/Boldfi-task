@@ -6,6 +6,10 @@ import type { Request } from 'express';
 export const loginThrottleKey = (ip: string | undefined, email: unknown): string =>
   `${ip ?? 'unknown'}|${typeof email === 'string' ? email.trim().toLowerCase() : ''}`;
 
+/** Throttle key for one account regardless of source IP. */
+export const loginAccountKey = (email: unknown): string =>
+  typeof email === 'string' ? email.trim().toLowerCase() : '';
+
 @Injectable()
 export class LoginThrottlerGuard extends ThrottlerGuard {
   protected async getTracker(req: Record<string, unknown>): Promise<string> {

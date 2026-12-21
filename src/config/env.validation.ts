@@ -26,6 +26,22 @@ export class EnvironmentVariables {
   @Type(() => Number) @IsInt() @Min(1000)
   LOGIN_THROTTLE_TTL_MS: number = 60000;
 
+  @Type(() => Number) @IsInt() @Min(1)
+  LOGIN_ACCOUNT_THROTTLE_LIMIT: number = 20;
+
+  @Type(() => Number) @IsInt() @Min(1000)
+  LOGIN_ACCOUNT_THROTTLE_TTL_MS: number = 900000; // 15 minutes
+
+  @Type(() => Number) @IsInt() @Min(1)
+  LOGIN_IP_THROTTLE_LIMIT: number = 30;
+
+  @Type(() => Number) @IsInt() @Min(1000)
+  LOGIN_IP_THROTTLE_TTL_MS: number = 60000;
+
+  /** Express "trust proxy": false (default), a hop count such as 1, or a comma-separated list of trusted subnets. */
+  @Matches(/^(false|true|\d+|[\d./:a-fA-F, ]+)$/, { message: 'must be false, true, a hop count, or subnets' })
+  TRUST_PROXY: string = 'false';
+
   @IsString() @MinLength(1)
   CORS_ORIGINS: string = 'http://localhost:3000';
 }

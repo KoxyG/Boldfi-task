@@ -7,6 +7,7 @@ import { durationToSeconds } from '../config/duration';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
+import { loginAccountKey } from './login-throttler.guard';
 
 @Module({
   imports: [
@@ -24,10 +25,21 @@ import { JwtStrategy } from './jwt.strategy';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         throttlers: [
+          // One client hammering one account.
+          { name: 'login', ttl: config.getOrThrow<number>('LOGIN_THROTTLE_TTL_MS'), limit: config.getOrThrow<number>('LOGIN_THROTTLE_LIMIT') },
+          // One account guessed from many IPs (distributed brute force).
           {
-            name: 'login',
-            ttl: config.getOrThrow<number>('LOGIN_THROTTLE_TTL_MS'),
-            limit: config.getOrThrow<number>('LOGIN_THROTTLE_LIMIT'),
+            name: 'login-account',
+            ttl: config.getOrThrow<number>('LOGIN_ACCOUNT_THROTTLE_TTL_MS'),
+            limit: config.getOrThrow<number>('LOGIN_ACCOUNT_THROTTLE_LIMIT'),
+            getTracker: (req) => loginAccountKey((req.body as { email?: unknown } | undefined)?.email),
+          },
+          // Many accounts tried from one IP (credential stuffing).
+          {
+            name: 'login-ip',
+            ttl: config.getOrThrow<number>('LOGIN_IP_THROTTLE_TTL_MS'),
+            limit: config.getOrThrow<number>('LOGIN_IP_THROTTLE_LIMIT'),
+            getTracker: (req) => String(req.ip ?? 'unknown'),
           },
         ],
         errorMessage: 'Too many login attempts. Try again later.',

@@ -2,6 +2,7 @@ import { Role } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsEnum, IsString, IsUUID, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { toLowerTrim } from '../../auth/dto/login.dto';
+import { MaxBytes } from '../../common/validators/max-bytes';
 
 export class CreateUserDto {
   @Transform(toLowerTrim)
@@ -11,7 +12,7 @@ export class CreateUserDto {
 
   @IsString()
   @MinLength(12)
-  @MaxLength(72) // bcrypt only uses the first 72 bytes
+  @MaxBytes(72) // bcrypt only uses the first 72 bytes
   password!: string;
 
   @IsEnum(Role)

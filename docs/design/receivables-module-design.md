@@ -272,9 +272,14 @@ Base path `/api/v1`. Swagger UI is at `/docs`. The Postman collection and enviro
 **Security values:**
 - **Passwords:** bcrypt (cost 12), minimum 12 characters.
 - **JWT:** HS256, lifetime 15 minutes, secret from env.
-- **Login throttle:** 5 attempts per 60 seconds per IP + email (configurable through env).
-  A 429 uses the §9 error format and writes no security event; the failed logins before it
-  already did.
+- **Login throttle:** three limits, all configurable through env: 5 attempts per 60 seconds
+  per IP + email; 20 per 15 minutes per email from any IP (distributed guessing); 30 per 60
+  seconds per IP across all emails (credential stuffing). A 429 uses the §9 error format and
+  writes no security event; the failed logins before it already did.
+- **Client IP:** `TRUST_PROXY` (default off) sets Express "trust proxy", so behind a load
+  balancer throttle keys and `security_event.ip` use the real client IP.
+- **Roles:** default deny. Every non-public route declares `@Roles(...)`; a route that
+  forgets it is refused for every role.
 - **HTTP:** helmet headers (CSP relaxed so Swagger UI works), a CORS allow-list from env,
   request body limit 1 MB (Nest's default is 100 kb); an oversize body gets 413 in the §9
   format.
@@ -337,6 +342,7 @@ the seed. Every test creates its own uniquely named data.
 | One admin can run the whole flow | full audit trail | four-eyes approval on APPROVED and FINANCED |
 | JWT cannot be revoked | 15-minute lifetime | `tokenVersion` on User checked per request |
 | Login throttle is per instance | in-memory | shared store (Postgres or Redis) |
+| Per-account login limit lets an attacker lock a user out for 15 minutes | accepted trade-off | CAPTCHA or step-up instead of a hard limit |
 | `security_event` can be flooded | rows are small; login is throttled | sample or aggregate repeated denials |
 | DB owner can disable triggers | documented | non-owner app role, hash chain, WORM |
 | Document hash is client-supplied | documented | server-side upload and hashing |
