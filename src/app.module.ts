@@ -11,6 +11,7 @@ import { validateEnv } from './config/env.validation';
 import { DebtorsModule } from './debtors/debtors.module';
 import { OriginatorsModule } from './originators/originators.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ReceivablesModule } from './receivables/receivables.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -22,6 +23,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     OriginatorsModule,
     DebtorsModule,
+    ReceivablesModule,
   ],
   controllers: [AppController],
   providers: [
