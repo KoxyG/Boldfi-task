@@ -9,6 +9,7 @@ import { CreateReceivableDto } from './dto/create-receivable.dto';
 import { ListReceivablesQuery } from './dto/list-receivables.query';
 import { TransitionDto } from './dto/transition.dto';
 import { UpdateReceivableDto } from './dto/update-receivable.dto';
+import { DrrService } from './drr.service';
 import { ReceivablesService } from './receivables.service';
 import { TransitionsService } from './transitions.service';
 
@@ -19,6 +20,7 @@ export class ReceivablesController {
   constructor(
     private readonly receivables: ReceivablesService,
     private readonly transitions: TransitionsService,
+    private readonly drrService: DrrService,
   ) {}
 
   /** ORIGINATOR: for itself (originatorId is ignored). ADMIN: originatorId is required. */
@@ -39,6 +41,13 @@ export class ReceivablesController {
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser) {
     return this.receivables.get(id, actor);
+  }
+
+  /** The Digital Receivable Record (§8). DEBTOR has no access; others per §3. */
+  @Roles(Role.ORIGINATOR, Role.FINANCING_PARTNER, Role.ADMIN)
+  @Get(':id/drr')
+  drr(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() actor: AuthUser) {
+    return this.drrService.build(id, actor);
   }
 
   /** Owning ORIGINATOR or ADMIN, in DRAFT only. */

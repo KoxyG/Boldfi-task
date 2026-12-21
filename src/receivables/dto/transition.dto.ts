@@ -72,7 +72,10 @@ export class TransitionDto {
   @IsEnum(ReceivableStatus)
   toStatus!: ReceivableStatus;
 
-  /** Why the move is made. Required, and stored on the audit row. */
+  /**
+   * Why the move is made. Required, and stored on the audit row. Visible to the receivable's
+   * originator and partners in the DRR, so do not mention other parties or their receivables.
+   */
   @Text(500)
   reason!: string;
 

@@ -15,9 +15,12 @@ export const IsDateOnly = (options?: ValidationOptions): PropertyDecorator =>
 
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
 
-/** An ISO 8601 date-time with an explicit Z or offset that JavaScript can parse (no week or ordinal dates). */
+/**
+ * An ISO 8601 date-time with an explicit Z or offset that JavaScript can parse (no week or ordinal
+ * dates). The date part must be a real calendar date (V8 would roll 2026-02-31 over into March).
+ */
 export const isDateTimeWithZone = (v: unknown): v is string =>
-  typeof v === 'string' && DATE_TIME.test(v) && !Number.isNaN(Date.parse(v));
+  typeof v === 'string' && DATE_TIME.test(v) && isDateOnly(v.slice(0, 10)) && !Number.isNaN(Date.parse(v));
 
 export const IsDateTimeWithZone = (options?: ValidationOptions): PropertyDecorator =>
   ValidateBy(
