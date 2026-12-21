@@ -362,6 +362,8 @@ the seed. Every test creates its own uniquely named data.
 | Document hash is client-supplied | documented | server-side upload and hashing |
 | Decimal(18,2) does not suit 0- or 3-decimal currencies | currency allow-list | scale per currency |
 | DRR audit history is not paginated | fine at prototype volume | paginate or cap |
+| Free-text reasons on audit rows are visible to the receivable's parties in the DRR (only `DUPLICATE_*` rows are hidden), so an admin who mentions another party's receivable in a reason leaks it | documented in the API (`reason` field description) | structured reason codes |
+| Audit rows written in one transaction share a timestamp (Postgres `now()` is the transaction start), so their order within that transaction is not kept | ordered by id as a tie-break; status changes are each in their own transaction, so their order is kept | a per-row sequence column |
 
 ## 14. Implementation plan
 Each step is one commit. A step is done when every **Done when** check passes; checks marked
@@ -589,7 +591,7 @@ are modified in every step that adds a module or a global provider.
   - `GET /receivables/:id/drr` builds the §8 sections.
   - `timestamps` lists status changes as `[{ status, at }]`, read from the `STATUS_CHANGED` rows.
   - `visibleAuditRows(rows, viewer)` removes `DUPLICATE_*` rows for everyone except ADMIN.
-  - `/audit-logs` and `/security-events` accept the filters `entity`, `entityId`, `action`, `actorId`, `from`, `to`, `page` and `pageSize`, sorted by `createdAt` descending.
+  - `/audit-logs` accepts `entity`, `entityId`, `action` and `actorId`; `/security-events` accepts `type`, `userId` and `email`. Both accept `from` (inclusive), `to` (exclusive), `page` and `pageSize`, and sort by `createdAt` descending. `from` and `to` are ISO 8601 date-times with `Z` or an offset.
 - **Done when** *(test)*:
   - ADMIN gets every §8 section;
   - the owning originator gets no `DUPLICATE_*` rows and no matched id;
