@@ -8,7 +8,7 @@ export const ROLES = 'roles';
 /** Skips JWT authentication (login, health). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
-/** Restricts a route to these roles; routes without it accept any authenticated user. */
+/** Restricts a route to these roles. A route without @Roles is denied to everyone (default-deny); use ANY_ROLE to open it to every authenticated user. */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 
 /** Every role; for routes any authenticated user may call (e.g. /auth/me). */
