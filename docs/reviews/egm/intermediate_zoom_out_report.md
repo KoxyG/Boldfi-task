@@ -1,154 +1,74 @@
-# Stage 8: Intermediate Zoom Out Review
+# Stage 8: Intermediate Zoom Out Review (re-audit after the author's revision)
 
-- **Target:** `docs/design/receivables-module-design.md`, lines 1-127 (unchanged since Stage 5)
-- **Goldfish context:** `docs/assessment-brief.md`, `zoom_out_report.md`, `comprehension_report.md`, `critic_report.md`
-- **Reviewer:** `egm-zoom-out` (standard: zoom-out-standard)
-- **Reuse search:** the repo has only `README.md` and the docs. There is no code to reuse. There is also no Task 1 architecture doc, which matters for F-07.
+- **Target:** `docs/design/receivables-module-design.md`, lines 1-374.
+  - FeatureRange: lines 1-315.
+  - DetailedRange: lines 316-374 (`## 14. Implementation plan`).
+- **Goldfish context:** `docs/assessment-brief.md` and the earlier reports in `docs/reviews/egm/`.
+- **Reviewer:** `egm-zoom-out` (standard: zoom-out-standard).
+- **Previous Stage 8 report:** `intermediate_zoom_out_report_round1.md`. It reviewed the 127-line version.
+- **Re-audit count:** 1 of 1. This was Stage 8's only allowed re-run.
+- **Reuse search:** the repo has only `README.md` and the docs, so there is no code to reuse. The Task 1 and Task 6 documents do not exist yet.
 
-## Verdict: Revise. Accept a minimum set of the proposals and reject most of them.
+## Verdict: Approve after a light revision. There are no Blockers.
 
-The objective is clear, so the context check passes. The core design is still sound. The risk has moved: Stages 6 and 7 raised about 30 themes on top of Stage 5. Applying all of them would roughly triple the document. It would also add new states, a review gate, two read projections, a hash chain, token versioning, more triggers and an outbox, for a prototype the brief sizes at 6-8 hours.
+The context check passes. The revision closes all three earlier 🔴 themes: Alternatives (T1), partner isolation (T2) and "tamper-evident" (T3). Each change was made with a line or a table, not a new mechanism, which is the right approach.
 
-Most real gaps close with one line each. The biggest simplification is to cut two features: soft duplicates and originator status. That removes about six downstream findings without writing any new text for them.
+The author kept soft duplicates and the wider triggers. Both are now mostly coherent and justified. Three real problems remain:
+- An admin-only data leak through the audit trail.
+- A contradiction between the access table and the endpoint table.
+- No plan for what to drop if time runs out. The spec now has about 19 endpoints, 8 tables, triggers, throttling, the DRR, Postman and a 9-step plan, and the Task 1 and Task 6 documents are still unwritten. The brief suggests 6-8 hours.
 
-**Category tags:**
-- **E**: essential for a graded requirement or scenario.
-- **C**: cheap clarification.
-- **L**: record as a limitation, don't build.
-- **X**: reject.
+## 1. Previous minimum change set
 
-## Findings
+| # | Item | Status | Evidence / comment |
+|---|---|---|---|
+| 1 | Partner ownership rule, explicit visible statuses per role, no DRR for DEBTOR | **Addressed** | L43-50, L121-124, L215-216, test C2 at L280. Leftover contradictions in Z-02 and Z-05. |
+| 2 | Endpoint table, provisioning sentence, Originator id/country/contact, Debtor unique key | **Addressed** | L71-74, L97-99, L228-247. A small seed mismatch remains (Z-07). |
+| 3 | Cut soft duplicates and originator status | **Originator status: addressed (cut). Soft duplicates: deliberately kept, mostly coherent.** | The kept version fixes the earlier problems. `acknowledgeDuplicate` gives approval a real check (closes C-05/T9). The flag is ADMIN-only and audit rows are filtered by role (L168-170). The lookup has an index (L81). The risk row is honest (L302). One leak path remains (Z-01). |
+| 4 | Verification fields and verificationStatus computed on read | **Addressed** | L82-83, L138-149. The mapping is complete and matches the transition table. |
+| 5 | Reword "tamper-evident", narrow the triggers, drop the reset paragraph | **Reword: addressed** (L200-201). **Triggers and reset: not done, by choice.** | The TRUNCATE trigger and the DELETE triggers on business tables stay (L188-190), and the reset strategy is now written down (L285-286). This holds together, but the reason for the business-table DELETE triggers is not stated (Z-06). |
+| 6 | One-line fixes from F-09 | **Addressed** | 403 chosen (L52-54). 400/409 split (L114). P2002 path (L158-160). JWT vs body identity (L39-41). Money (L93-95). Fee unit (L84-85). Denial definition (L184-185). FOR UPDATE locking (L130-133). Security values (L249-254). |
+| 7 | Scenarios A-D, brief link, three extra tests | **Addressed** | L7 and L274-283. It also adds A2 and C2, which is fine. |
+| 8 | Alternatives table, problem statement, integration seams, Task 1 doc | **Mostly addressed** | Alternatives has 7 one-line rows (L288-297), which is fine. Problem statement at L10-16. §10 (L256-266) went past "name the seams" to add webhooks and an outbox, but it is marked "not built", so that is acceptable. **The Task 1 doc is still only "to be written"** (L6, L266); see Z-03. |
+| 9 | §11 as a Risk / Handling table | **Addressed** | L299-314, three columns, includes every F-11 item. |
+| 10 | Code-fence the state machine | **Addressed** | L102-112 |
 
-### F-01: Major. Soft duplicates: cut them (ZO-02 wins over IC-03, DES-1-08 and DES-1-09)
-- **Location:** §6 lines 83-87.
-- **Problem:** Stage 7 piles more onto a feature the brief does not ask for:
-  - a `duplicate_review` gate
-  - a `duplicateOverride` flag
-  - four-eyes approval
-  - same-originator matching
-  - per-role audit filtering (DES-1-10)
+## 2. Findings
 
-  Scenario A is fully met by the hard-duplicate rule: 409, an audit record that survives rollback, and the DB unique constraint.
-- **Recommendation (X, then L):** Delete the soft-duplicate paragraph. That closes C-05, T9, the audit-leak half of T10, and the soft-duplicate table scan in DES-1-13. Add one §11 line: "Cross-originator and renumbered-invoice double financing (same debtor, amount and date) is not detected. A future control is a review flag before APPROVED."
+| ID | Sev | Location | Problem | Recommendation |
+|---|---|---|---|---|
+| Z-01 | 🟡 | L168-172, L175-176, L213, L245 | **The kept soft-duplicate feature still leaks to the originator.** Only `DUPLICATE_*` rows are filtered for non-admins. Two other audit rows the originator can see carry the flag: (a) the create row's `changes` jsonb, which per L175 holds every field including `possibleDuplicate` and `duplicateOfId` (another originator's receivable id); (b) the APPROVED transition row, which records `acknowledgeDuplicate` (L171-172). The originator reads both through `/receivables/:id/audit` and the DRR. | Say that `possibleDuplicate` and `duplicateOfId` never go into `changes`; they live only in the `DUPLICATE_FLAGGED` row. Record the acknowledgement as its own `DUPLICATE_ACKNOWLEDGED` row, which the existing filter already hides. Extend test A2 to check that the originator's DRR and audit responses never contain the matched id. |
+| Z-02 | 🟡 | L47-49 vs L213 vs L245 | **Audit history access contradicts itself.** The §3 table gives FINANCING_PARTNER "DRR / audit history: same set". §9 limits `GET /receivables/:id/audit` to ADMIN and the owning ORIGINATOR. Meanwhile the DRR already contains `auditHistory` for partners. So a partner can read the audit history through one endpoint and is refused through the other. | **YAGNI:** drop `GET /receivables/:id/audit`, because the DRR's `auditHistory` and the ADMIN-only `/audit-logs` already cover it. If you keep it, give it exactly the §3 roles. Either way, there is one read path with one access rule. |
+| Z-03 | 🟡 | L6, L266, L316-374; brief L6 | **The scope has no fallback plan.** The spec plus the 9-step plan is a large build for 6-8 hours. The Task 1 architecture doc and the Task 6 delivery plan are graded deliverables, are not written, and are not in the plan. §10 points to Task 1 for context, so it depends on a document that does not exist yet. | Add a short "if time runs short" line to §14 that names the steps or features to drop first, for example: A2 soft duplicates, owner PATCH on originator and debtor, the Postman collection (Swagger covers the API docs), list pagination. Add Task 1 and Task 6 as explicit plan items with a time box. |
+| Z-04 | 🟢 | L130-133 vs Step 5 (L346-350) and Step 6 (L353-355) | The spec says PATCH and document adds use the same `FOR UPDATE` transaction. The plan builds PATCH and documents in Step 5 but introduces the locked transaction in Step 6, so Step 5 code would need rework. | Move the "locked write" helper into Step 5, or say in Step 6 that it retrofits PATCH and documents. |
+| Z-05 | 🟢 | L48 | DEBTOR has "financing fields omitted". The Receivable field list (L75-77) contains no financing fields, and DEBTOR has no DRR access. So either `GET /receivables/:id` embeds financing data, which means per-role field redaction (the thing the earlier report said to avoid), or the phrase does nothing. | Say that the receivable resource never embeds financing data, and delete "financing fields omitted". |
+| Z-06 | 🟢 | L188-190, L285-286, L294 | The author chose to keep the wider triggers. That is fine, but the Alternatives row only compares triggers with role grants. It does not say why business tables get DELETE triggers when the API has no DELETE endpoint, or that this choice is what forces the one-time test reset. Goals (L24-25) also names the mechanism (UPDATE/DELETE/TRUNCATE) rather than the outcome. | Add one clause to L294, for example: "DELETE triggers on financial tables guard against non-API writes; cost: the test DB is reset once per run." In the Goal, say only "append-only, enforced by the database (§7)". |
+| Z-07 | 🟢 | L98-99 vs L329-330 | Provisioning says "one user per role". The seed creates two originator users and two partner users, which tests C and C2 need. | Change L98-99 to point to the Step 2 seed list. |
+| Z-08 | 🟢 | L260-262 vs L124 | The webhook seam runs →SETTLED "with the provider as the actor". The transition table allows only the financing partner of record or ADMIN, and `actorId` assumes a user. | Add half a sentence: the webhook acts as a system actor that the state machine would need to allow. This is design only and has no build cost. |
+| Z-09 | 🟢 | L134-135 | PATCH re-runs the duplicate checks, but the doc doesn't say whether a PATCH that removes the match clears `possibleDuplicate` and `duplicateOfId`. | Add one line: re-evaluate the flag on PATCH (set or clear it), and audit it as `DUPLICATE_FLAGGED` or `DUPLICATE_CLEARED`. Or say the flag is sticky. |
 
-### F-02: Major. Originator status: cut it (ZO-01); this also removes C-13
-- **Location:** §3 lines 30-33; §4 line 47.
-- **Problem:** C-13 asks for more rules about suspended originators and admin overrides. That is a sign the extra lifecycle costs more than it is worth. Meanwhile the fields the brief does require are missing: a unique identifier, country and contact (brief lines 84-89; STR-1-07).
-- **Recommendation (X for the status, E for the fields):** Create originators as ACTIVE. Add `registration_number` (UNIQUE), `country` and `contact` to Originator. Add one §11 line saying KYC review is a future gate in front of submission.
+**Altitude:** The document stays mostly at the architecture level. The regex, bcrypt cost, index list and separator set are concrete values a reviewer can test, not code weeds, so I leave them. §10's outbox and webhook idempotency are acceptable only because they are labelled "designed, not built". Don't let them move into the plan.
 
-### F-03: Major. Partner access: use one ownership predicate, not two projections (ZO-04 wins over IC-01)
-- **Location:** §3 line 24; §5 lines 61-63; §11 item 5.
-- **Problem:** All stages agree this is a real hole: partner B can read partner A's deals and also mark them SETTLED. IC-01's reduced "marketplace view" and DES-1-10's field-level redaction add two serialisers plus a test matrix. At APPROVED there is no financing data yet, so a reduced view protects almost nothing.
-- **Recommendation (E):** Replace "or later" with explicit status sets for each role. This also covers C-06 and STY-1-04.
-  - **Partners:** APPROVED, plus any receivable where `financing.partner_id` matches the JWT partner.
-  - **Post-FINANCED transitions:** need the same match.
-  - **DEBTOR:** reads the receivable resource only, not the DRR. This removes the leak of financing terms without redaction logic.
+## 3. Earlier Blocker and Major findings still open
 
-  Add one E2E test: a partner is denied another partner's deal.
+- **T10 / DES-1-10 (DRR audit leak):** partly open. See Z-01.
+- **ZO-05 / F-06 (trigger width and test cost):** kept on purpose. The cost is handled (L285-286), but the reasoning is not written down (Z-06). Not a blocker.
+- **STR-1-04 / F-07 (architecture section):** deferred to the unwritten Task 1 document (Z-03).
+- **All other earlier 🔴 and 🟡 items are closed:** T1, T2, T3, T5, T7, T9, T11-T13, T16, T19-T24, C-02 to C-09, ZO-01 to ZO-04, ZO-06.
 
-### F-04: Major. The API surface, how actors are created, and debtor identity are essential and cheap (ZO-03, C-08, C-09, T12, T13, DES-1-07)
-- **Location:** §9; §3.
-- **Problem:** The brief requires endpoints as a deliverable (lines 153-154), and the demo needs debtors and partner users to exist. DES-1-12 proposes a separate onboarding table with an "audit action" column. That is more than needed. DES-1-07's fuzzy debtor matching is bloat.
-- **Recommendation (E):**
-  - Add one endpoint table with columns Method | Path | Roles, using the actual `/api/v1` prefix.
-  - Add one sentence on provisioning: "ADMIN creates debtors and partners; DEBTOR, FINANCING_PARTNER and ADMIN users are seeded or created by admin."
-  - Add `UNIQUE(registration_number, country)` on Debtor.
-  - Profile updates: owner or ADMIN.
-  - Reject fuzzy matching.
+## 4. Remaining changes, in priority order
 
-### F-05: Major. "Tamper-evident": change the wording, don't build a hash chain (IC-02, C-01, DES-1-03, STY-1-01)
-- **Location:** §1 line 8; §7 line 99.
-- **Recommendation (C, then L):** Use STY-1-01's rewrite ("append-only, trigger-enforced"). Keep hash-chaining under production hardening. Add one limitation: the document sha256 is client-supplied and not verified, which is consistent with the non-goal of real document storage. Reject the per-receivable chain (X).
+1. **Z-01:** keep the duplicate flag and the acknowledgement out of audit rows the originator can see, and extend test A2.
+2. **Z-02:** drop `/receivables/:id/audit`, or give it the §3 roles.
+3. **Z-03:** add a fallback list to §14, and plan and time-box the Task 1 and Task 6 documents.
+4. **Z-04:** build the locked-write pattern in Step 5.
+5. **Z-05 to Z-09:** one-line clarifications.
 
-### F-06: Major. Triggers: go narrower, not wider (ZO-05 wins over DES-1-04; IC's "sound" view is set aside)
-- **Location:** §7 lines 94-97.
-- **Problem:** DES-1-04 wants extra UPDATE triggers on receivable columns, and on financing, settlement, verification and document_reference. That goes the opposite way from ZO-05. The brief only asks the candidate to *explain* how modification is prevented (line 203).
-- **Recommendation (C):** Keep the UPDATE/DELETE triggers on `audit_log` and `security_event` only. State that business rows are protected by the API: there are no update or delete endpoints for financing, settlement, verification or documents, and PATCH works only in DRAFT. DB-level protection for business tables then goes under production hardening. Without the TRUNCATE trigger, tests can truncate normally, so the reset paragraph can go (this also covers STY-1-19).
-
-### F-07: Major. Alternatives, problem statement and architecture: keep them short (T1, T11, T16, STR-1-04, DES-1-11)
-- **Problem:** The 🔴 "missing Alternatives" finding comes from a feature-spec standard. Still, brief Task 1.7 does ask the candidate to justify their choices, so a short version earns marks. DES-1-01 lists 7 decisions, and STR-1-01 adds the stack. A section per decision is overhead.
-
-  DES-1-11 proposes a provider interface, webhooks and an outbox. That is building integration, which the brief explicitly says need not be implemented (lines 245-246).
-
-  Also, no Task 1 architecture doc exists in the repo, so a "link to the architecture doc" has no target yet.
-- **Recommendation (C):**
-  - **Alternatives:** a table of 4-5 rows, one line each: stack; compare-and-set vs `FOR UPDATE`; app-written audit vs triggers; marketplace vs offer-based visibility; stateless JWT vs sessions.
-  - **Problem statement:** 2-3 sentences plus a link to the brief.
-  - **Integration:** one paragraph naming the seams (Verification `source`, Settlement creation as the hook for payment callbacks). Don't build it.
-  - **Task 1:** either confirm the Task 1 doc is planned, or add a short module and data-flow paragraph here.
-
-### F-08: Major. Verification and `verification_status` need definitions (C-03, C-04, T23, T25); ZO-06 vs Stage 5 IC is resolved toward ZO-06
-- **Problem:** The brief requires the verification status and findings to be recorded (lines 43, 121). Right now the doc gives no mapping and no Verification fields.
-- **Recommendation (E/C):**
-  - Verification = {outcome PASSED|FAILED, findings text, created by ADMIN}. The latest Verification decides APPROVED.
-  - Add a mapping table of about 5 rows. REJECTED with no Verification maps to NOT_STARTED.
-  - Compute `verification_status` when reading instead of storing it. This removes the "cannot drift" overclaim.
-  - Spell out "VC".
-
-### F-09: Nit. One-line fixes that close real correctness gaps (C)
-- Define "denial" as 401/403, written to `security_event` in a separate transaction. This reuses the existing pattern for the duplicate audit and fixes DES-1-18. Pick either 403 or 404 for cross-tenant reads and state it.
-- Precondition failures return 409, and payload failures return 400 (C-10).
-- A P2002 constraint violation produces the same 409 plus the `DUPLICATE_REJECTED` audit row (IC-06, DES-1-19; all stages agree).
-- PATCH and document insert check the status inside the same row-locked transaction (DES-1-05). Use one sentence; no new mechanism.
-- Rewrite "never from request body" to resolve the conflict with the ADMIN `financingPartnerId` rule (STY-1-02, STY-1-05).
-- Fee rate is a fraction (e.g. 0.025), and advance > 0 (C-11, DES-1-20).
-- Money input is a decimal string (DES-1-17). This matters for Scenario D.
-- Put the JWT TTL and the throttle values in §9 (STY-1-09).
-
-### F-10: Nit. Tests and scenarios (C-02, T19, T29)
-- **Recommendation (C):**
-  - Add one line per Scenario (A-D) and link the brief.
-  - Replace D's "no rows" with "no `receivable` or `audit_log` row".
-  - Add three cheap tests: partner isolation, a concurrent transition (one 200 and one 409), and an UPDATE on `audit_log` raising an error.
-
-  Don't spell out a full integrity test suite.
-
-### F-11: Major. Record these as limitations, don't build them (L)
-- JWT revocation via `token_version` (IC-04). There is no user-disable feature anyway.
-- DB-backed throttling (IC-05).
-- Computed `is_past_due` (IC-07).
-- CANCELLED and WRITTEN_OFF states (DES-1-06). They also go beyond the brief's fixed list of 10 statuses.
-- Four-eyes approval (DES-1-14).
-- DRR audit pagination, an index list, and `security_event` flooding (DES-1-13). Only list endpoints should paginate.
-- Decimal(18,2) not fitting JPY or KWD (DES-1-17).
-- Separator collisions such as "1/23" vs "12/3" (DES-1-08), noted as an accepted trade-off.
-
-Turn §11 into a two-column table: Risk | Prototype handling / future control. This gives the brief's "additional risks and preventive controls" (line 304) and "identify incomplete functionality" (line 392) for free. Skip the 5-column table with categories (STR-1-05).
-
-### F-12: Nit. Formatting
-- **Recommendation:** Put the state machine in a code fence (STR-1-06), and separate the lines that run together when rendered. Apply naming and spelling consistency only while editing those lines anyway.
-- Skip: the H3 restructuring of §3, the metadata block, and the field-level data model in the doc. Use the Prisma schema or ER diagram deliverable for the data model, and add one line linking to it.
-
-## Conflicts and how to resolve them
-
-| Topic | Positions | Resolve toward |
-|---|---|---|
-| Soft duplicates | ZO-02 cut / IC-03 gate / DES-1-08 widen / DES-1-09 override | Cut (F-01) |
-| Partner visibility | IC-01 two projections, DES-1-10 redaction / ZO-04 one predicate | One predicate, and no DRR for debtors (F-03) |
-| Triggers | ZO-05 narrow / DES-1-04 widen / IC "fine as is" | Narrow, with API-level protection explained (F-06) |
-| Stored `verification_status` | ZO-06 compute on read / IC fine / T23 mapping | Compute on read, and add the mapping (F-08) |
-| Tamper evidence | IC-02 build a chain / STY-1-01 reword | Reword (F-05) |
-| Integration | DES-1-11 interface + webhooks + outbox / ZO-08 one sentence | One paragraph naming the seams (F-07) |
-| Originator status | ZO-01 cut / C-13 clarify | Cut (F-02) |
-| Alternatives section | DES/STR full section / YAGNI | Compact 4-5 row table (F-07) |
-
-## Minimum change set, in priority order
-1. Partner ownership predicate, explicit visible statuses per role, and no DRR for DEBTOR (F-03).
-2. Endpoint table plus one provisioning sentence; unique identifier, country and contact on Originator; unique key on Debtor (F-02, F-04).
-3. Delete soft duplicates and originator status, and move both to §11 (F-01, F-02).
-4. Verification fields and the `verification_status` mapping, computed on read (F-08).
-5. Reword "tamper-evident"; narrow the triggers to the audit tables; drop the special test-reset paragraph (F-05, F-06).
-6. The one-line fixes in F-09: denial definition, status codes, the P2002 audit path, body vs JWT identity, money input, fee unit, security values.
-7. Define Scenarios A-D, link the brief, add three tests (F-10).
-8. Compact alternatives table, problem statement, integration-seams paragraph, and confirm the Task 1 doc exists (F-07).
-9. Rewrite §11 as a Risk | Handling table that includes the F-11 limitations.
-10. Code-fence the state machine (F-12).
-
-Everything else in Stages 6 and 7 is either covered by these 10 changes or should be rejected.
+Stop revising after these. Any more additions would cost more than they add for this assessment.
 
 ## Orchestrator notes (not from the reviewer)
-- The reviewer's two biggest cuts are soft duplicates and originator status. Both are **design decisions that belong to you.** They make the design simpler, but they also take away fraud and onboarding controls that you may have added on purpose, for example to show risk awareness in an assessment. If you keep either one, the Stage 6 and 7 findings on it (C-05, C-13, T9, T10, DES-1-08) come back and need fixing instead.
-- The trigger question also remains open: ZO-05 and F-06 say narrow them, DES-1-04 says widen them, and Stage 5 IC says they're fine as they are.
+- The doc now has an implementation plan (lines 316-374), so Stage 9 (Implementation Readiness) can run.
+- Z-04 is about the plan, not the feature spec. Stage 9 will look at it again.
 
 ## Failed reviewers
 None.
