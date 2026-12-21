@@ -6,3 +6,308 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum Role {
+  ORIGINATOR
+  DEBTOR
+  FINANCING_PARTNER
+  ADMIN
+
+  @@map("role")
+}
+
+enum ReceivableStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_VERIFICATION
+  VERIFICATION_COMPLETED
+  APPROVED
+  REJECTED
+  FINANCED
+  SETTLED
+  OVERDUE
+  UNDER_RECOVERY
+
+  @@map("receivable_status")
+}
+
+enum VerificationOutcome {
+  PASSED
+  FAILED
+
+  @@map("verification_outcome")
+}
+
+enum DocumentType {
+  INVOICE
+  PURCHASE_ORDER
+  DELIVERY_NOTE
+  OTHER
+
+  @@map("document_type")
+}
+
+enum SecurityEventType {
+  LOGIN_FAILED
+  TOKEN_INVALID
+  ACCESS_DENIED
+  ROLE_DENIED
+
+  @@map("security_event_type")
+}
+
+enum AuditAction {
+  CREATED
+  UPDATED
+  STATUS_CHANGED
+  VERIFICATION_ADDED
+  DOCUMENT_ADDED
+  FINANCING_RECORDED
+  SETTLEMENT_RECORDED
+  RECOVERY_RECORDED
+  DUPLICATE_REJECTED
+  DUPLICATE_FLAGGED
+  DUPLICATE_ACKNOWLEDGED
+  DUPLICATE_CLEARED
+
+  @@map("audit_action")
+}
+
+// ─── Organisations ──────────────────────────────────────────────────────────
+
+model Originator {
+  id                 String   @id @default(uuid()) @db.Uuid
+  companyName        String   @map("company_name")
+  registrationNumber String   @map("registration_number")
+  country            String   @db.Char(2)
+  contactName        String   @map("contact_name")
+  contactEmail       String   @map("contact_email")
+  contactPhone       String?  @map("contact_phone")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users       User[]
+  receivables Receivable[]
+
+  @@unique([registrationNumber, country], map: "originator_registration_key")
+  @@map("originator")
+}
+
+model Debtor {
+  id                 String   @id @default(uuid()) @db.Uuid
+  companyName        String   @map("company_name")
+  registrationNumber String   @map("registration_number")
+  country            String   @db.Char(2)
+  contactName        String   @map("contact_name")
+  contactEmail       String   @map("contact_email")
+  contactPhone       String?  @map("contact_phone")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users       User[]
+  receivables Receivable[]
+
+  @@unique([registrationNumber, country], map: "debtor_registration_key")
+  @@map("debtor")
+}
+
+model FinancingPartner {
+  id                 String   @id @default(uuid()) @db.Uuid
+  companyName        String   @map("company_name")
+  registrationNumber String   @map("registration_number")
+  country            String   @db.Char(2)
+  contactName        String   @map("contact_name")
+  contactEmail       String   @map("contact_email")
+  contactPhone       String?  @map("contact_phone")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users      User[]
+  financings Financing[]
+
+  @@unique([registrationNumber, country], map: "financing_partner_registration_key")
+  @@map("financing_partner")
+}
+
+// ─── Users ──────────────────────────────────────────────────────────────────
+
+/// Exactly one organisation link matching the role (none for ADMIN): enforced by a CHECK in integrity_guards.
+model User {
+  id                 String   @id @default(uuid()) @db.Uuid
+  email              String   @unique
+  passwordHash       String   @map("password_hash")
+  role               Role
+  isActive           Boolean  @default(true) @map("is_active")
+  originatorId       String?  @map("originator_id") @db.Uuid
+  debtorId           String?  @map("debtor_id") @db.Uuid
+  financingPartnerId String?  @map("financing_partner_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  originator       Originator?       @relation(fields: [originatorId], references: [id], onDelete: Restrict)
+  debtor           Debtor?           @relation(fields: [debtorId], references: [id], onDelete: Restrict)
+  financingPartner FinancingPartner? @relation(fields: [financingPartnerId], references: [id], onDelete: Restrict)
+
+  documentsUploaded   DocumentReference[] @relation("DocumentUploadedBy")
+  verificationsMade   Verification[]      @relation("VerificationVerifiedBy")
+  financingsRecorded  Financing[]         @relation("FinancingRecordedBy")
+  settlementsRecorded Settlement[]        @relation("SettlementRecordedBy")
+  recoveryActions     RecoveryAction[]    @relation("RecoveryCreatedBy")
+
+  @@map("app_user") // "user" is a reserved word in Postgres
+}
+
+// ─── Receivables ────────────────────────────────────────────────────────────
+
+model Receivable {
+  id                      String           @id @default(uuid()) @db.Uuid
+  originatorId            String           @map("originator_id") @db.Uuid
+  debtorId                String           @map("debtor_id") @db.Uuid
+  invoiceNumber           String           @map("invoice_number")
+  invoiceNumberNormalized String           @map("invoice_number_normalized")
+  amount                  Decimal          @db.Decimal(18, 2)
+  currency                String           @db.Char(3)
+  issueDate               DateTime         @map("issue_date") @db.Date
+  dueDate                 DateTime         @map("due_date") @db.Date
+  status                  ReceivableStatus @default(DRAFT)
+  possibleDuplicate       Boolean          @default(false) @map("possible_duplicate")
+  duplicateOfId           String?          @map("duplicate_of_id") @db.Uuid
+  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  originator  Originator   @relation(fields: [originatorId], references: [id], onDelete: Restrict)
+  debtor      Debtor       @relation(fields: [debtorId], references: [id], onDelete: Restrict)
+  duplicateOf Receivable?  @relation("DuplicateOf", fields: [duplicateOfId], references: [id], onDelete: Restrict)
+  duplicates  Receivable[] @relation("DuplicateOf")
+
+  documents       DocumentReference[]
+  verifications   Verification[]
+  financing       Financing?
+  settlement      Settlement?
+  recoveryActions RecoveryAction[]
+
+  @@unique([originatorId, debtorId, invoiceNumberNormalized], map: "receivable_dup_key")
+  @@index([originatorId, status])
+  @@index([debtorId, status])
+  @@index([status])
+  @@index([debtorId, amount, issueDate]) // possible-duplicate lookup (§6)
+  @@map("receivable")
+}
+
+model DocumentReference {
+  id           String       @id @default(uuid()) @db.Uuid
+  receivableId String       @map("receivable_id") @db.Uuid
+  type         DocumentType
+  uri          String
+  sha256       String       @db.Char(64) // client-supplied, not verified (§13)
+  uploadedById String       @map("uploaded_by_id") @db.Uuid
+  uploadedAt   DateTime     @default(now()) @map("uploaded_at") @db.Timestamptz(6)
+
+  receivable Receivable @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  uploadedBy User       @relation("DocumentUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([receivableId])
+  @@map("document_reference")
+}
+
+model Verification {
+  id           String              @id @default(uuid()) @db.Uuid
+  receivableId String              @map("receivable_id") @db.Uuid
+  outcome      VerificationOutcome
+  findings     String
+  source       String              @default("MANUAL") // integration point (§10)
+  verifiedById String              @map("verified_by_id") @db.Uuid
+  verifiedAt   DateTime            @default(now()) @map("verified_at") @db.Timestamptz(6)
+
+  receivable Receivable @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  verifiedBy User       @relation("VerificationVerifiedBy", fields: [verifiedById], references: [id], onDelete: Restrict)
+
+  @@index([receivableId, verifiedAt])
+  @@map("verification")
+}
+
+/// The partner on this row is the party the receivable is assigned to for financing (§4).
+model Financing {
+  id                 String   @id @default(uuid()) @db.Uuid
+  receivableId       String   @unique @map("receivable_id") @db.Uuid
+  financingPartnerId String   @map("financing_partner_id") @db.Uuid
+  advanceAmount      Decimal  @map("advance_amount") @db.Decimal(18, 2)
+  feeRate            Decimal  @map("fee_rate") @db.Decimal(5, 4)
+  reference          String
+  financedAt         DateTime @default(now()) @map("financed_at") @db.Timestamptz(6)
+  recordedById       String   @map("recorded_by_id") @db.Uuid
+
+  receivable       Receivable       @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  financingPartner FinancingPartner @relation(fields: [financingPartnerId], references: [id], onDelete: Restrict)
+  recordedBy       User             @relation("FinancingRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([financingPartnerId])
+  @@map("financing")
+}
+
+model Settlement {
+  id             String   @id @default(uuid()) @db.Uuid
+  receivableId   String   @unique @map("receivable_id") @db.Uuid
+  amountPaid     Decimal  @map("amount_paid") @db.Decimal(18, 2)
+  paidAt         DateTime @map("paid_at") @db.Timestamptz(6)
+  payerReference String   @map("payer_reference")
+  recordedById   String   @map("recorded_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  receivable Receivable @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  recordedBy User       @relation("SettlementRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@map("settlement")
+}
+
+model RecoveryAction {
+  id           String   @id @default(uuid()) @db.Uuid
+  receivableId String   @map("receivable_id") @db.Uuid
+  action       String
+  notes        String
+  createdById  String   @map("created_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  receivable Receivable @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  createdBy  User       @relation("RecoveryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([receivableId])
+  @@map("recovery_action")
+}
+
+// ─── Append-only logs (UPDATE/DELETE/TRUNCATE blocked by triggers) ──────────
+
+model AuditLog {
+  id        String      @id @default(uuid()) @db.Uuid
+  entity    String
+  entityId  String      @map("entity_id") @db.Uuid
+  action    AuditAction
+  changes   Json        @default("{}") @db.JsonB
+  actorId   String?     @map("actor_id") @db.Uuid // no FK: an actor may later be a SYSTEM integration (§10)
+  actorRole Role?       @map("actor_role")
+  reason    String?
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entity, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+  @@map("audit_log")
+}
+
+model SecurityEvent {
+  id        String            @id @default(uuid()) @db.Uuid
+  type      SecurityEventType
+  userId    String?           @map("user_id") @db.Uuid
+  email     String?
+  method    String
+  path      String
+  ip        String?
+  details   Json?             @db.JsonB
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([type, createdAt])
+  @@index([createdAt])
+  @@map("security_event")
+}

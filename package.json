@@ -4,7 +4,9 @@
   "private": true,
   "description": "BoldFi Digital Receivables Management Module (prototype)",
   "license": "UNLICENSED",
-  "engines": { "node": ">=22 <23" },
+  "engines": {
+    "node": ">=22 <23"
+  },
   "scripts": {
     "postinstall": "prisma generate",
     "build": "nest build",
@@ -13,7 +15,11 @@
     "start:prod": "node dist/main",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"prisma/**/*.ts\"",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "test:e2e": "dotenv -e .env.test -- jest --config test/jest-e2e.json --runInBand",
+    "db:migrate": "prisma migrate dev",
+    "db:reset": "prisma migrate reset --force",
+    "db:seed": "prisma db seed"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.14",
@@ -22,6 +28,7 @@
     "@nestjs/platform-express": "^11.2.14",
     "@nestjs/swagger": "^11.4.8",
     "@prisma/client": "^6.19.3",
+    "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "helmet": "^8.3.1",
@@ -32,20 +39,32 @@
     "@nestjs/cli": "^11.0.24",
     "@nestjs/schematics": "^11.1.0",
     "@nestjs/testing": "^11.2.14",
+    "@types/bcrypt": "^6.0.0",
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.20.8",
+    "dotenv-cli": "^11.1.0",
     "jest": "^30.5.2",
     "prettier": "^3.0.0",
     "prisma": "^6.19.3",
     "ts-jest": "^29.4.15",
+    "tsx": "^4.23.16",
     "typescript": "~5.9.3"
   },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
   "jest": {
-    "moduleFileExtensions": ["js", "json", "ts"],
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
-    "transform": { "^.+\\.ts$": "ts-jest" },
+    "transform": {
+      "^.+\\.ts$": "ts-jest"
+    },
     "testEnvironment": "node"
   }
 }
