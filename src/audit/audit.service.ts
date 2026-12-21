@@ -4,6 +4,23 @@ import type { AuthUser } from '../auth/auth-user';
 
 export type FieldChanges = Record<string, { old: unknown; new: unknown }>;
 
+/**
+ * Old and new values of the fields in `patch` that actually change. Fields left out of the
+ * patch (undefined) are skipped. Missing old values are recorded as null.
+ */
+export function fieldChanges(before: object, patch: object): FieldChanges {
+  const old = before as Record<string, unknown>;
+  const changes: FieldChanges = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined || sameValue(old[key], value)) continue;
+    changes[key] = { old: old[key] ?? null, new: value };
+  }
+  return changes;
+}
+
+const sameValue = (a: unknown, b: unknown): boolean =>
+  a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : (a ?? null) === (b ?? null);
+
 export interface AuditEntry {
   entity: string;
   entityId: string;

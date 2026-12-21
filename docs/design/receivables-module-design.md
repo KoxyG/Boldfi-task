@@ -258,7 +258,7 @@ Base path `/api/v1`. Swagger UI is at `/docs`. The Postman collection and enviro
 | GET, PATCH | /originators/:id | ADMIN; own ORIGINATOR (PATCH: contact fields only) |
 | POST | /debtors | ADMIN |
 | GET | /debtors | ADMIN, ORIGINATOR |
-| GET, PATCH | /debtors/:id | ADMIN; ORIGINATOR (GET); own DEBTOR (PATCH: contact fields only) |
+| GET, PATCH | /debtors/:id | ADMIN; ORIGINATOR (GET); own DEBTOR (GET; PATCH: contact fields only) |
 | POST | /receivables | ORIGINATOR (own), ADMIN |
 | GET | /receivables?status=&debtorId=&page=&pageSize= | scoped per §3 |
 | GET, PATCH | /receivables/:id | scoped per §3; PATCH: owning ORIGINATOR, ADMIN, DRAFT only |
@@ -268,6 +268,9 @@ Base path `/api/v1`. Swagger UI is at `/docs`. The Postman collection and enviro
 | GET | /receivables/:id/drr | per §3 |
 | GET | /audit-logs, /security-events | ADMIN |
 | GET | /health | public |
+
+An owner who sends a non-contact field gets 403 and an ACCESS_DENIED event. Registration
+numbers are stored trimmed and upper-cased.
 
 **Security values:**
 - **Passwords:** bcrypt (cost 12), minimum 12 characters.
