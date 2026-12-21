@@ -2,6 +2,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { AuditAction, Originator, Prisma, Role, SecurityEventType } from '@prisma/client';
 import { AuditService, fieldChanges, FieldChanges } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth-user';
+import { definedFields } from '../common/defined-fields';
 import { Page, PaginationQuery } from '../common/dto/pagination.query';
 import { SecurityException } from '../common/exceptions/security.exception';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,9 +13,6 @@ export type PartyKind = 'originator' | 'debtor';
 
 /** Originator and Debtor have identical columns, so one row type serves both. */
 export type Party = Originator;
-
-const definedFields = (dto: object): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined));
 
 /** CRUD shared by originators and debtors. Subclasses decide who may read and who may update (design §9). */
 export abstract class PartyService {

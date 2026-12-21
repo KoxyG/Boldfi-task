@@ -14,6 +14,10 @@ export function flattenValidationErrors(errors: ValidationError[], parent = ''):
   });
 }
 
+/** A 400 for one field, in the pipe's shape, for checks that need the database or the stored row. */
+export const validationError = (field: string, message: string) =>
+  new BadRequestException({ message: 'Validation failed', details: [{ field, message }] });
+
 /**
  * whitelist strips unknown fields: that is how §3's "ignored" ownership fields work for non-admins.
  * transform turns payloads into DTO instances so @Transform and nested @Type run.

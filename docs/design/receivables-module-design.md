@@ -146,6 +146,17 @@ REJECTED, SETTLED: terminal
   returns 409.
 - **Verifications:** recorded by ADMIN via `POST /receivables/:id/verifications`, only while
   UNDER_VERIFICATION.
+- **Who may act at all** (checked before the status, so a 409 never reveals an outsider's
+  status): ADMIN; the owning ORIGINATOR; the partner of record; and any partner when the target
+  is FINANCED and the receivable is APPROVED or already FINANCED. That last rule makes the
+  losing partner in a financing race get 409, not 403.
+- **Payload rules that need the invoice** (advance ≤ amount, amountPaid = amount, payload
+  `currency` = invoice currency) give 400 after the 409 transition check, because they need
+  the locked row. `financing` and `settlement` carry a `currency` for that check; it is not
+  stored, since it must equal the receivable's.
+- **Implementation:** the table (from, to, roles) is a pure function in
+  `receivable-state-machine.ts`; preconditions and payload rules live in `TransitionsService`.
+  A transition returns 200 with the updated receivable.
 
 **verificationStatus** is computed when a receivable is read, not stored, so it cannot get out
 of step with `status`:
@@ -544,7 +555,7 @@ are modified in every step that adds a module or a global provider.
     - `page` defaults to 1, `pageSize` defaults to 20 with a maximum of 100
     - sorted by `createdAt` descending
 - **Done when** *(test)*:
-  - Scenario A, A2, C and D pass with the §11 criteria;
+  - Scenario A, A2, C and D pass with the §11 criteria (A2's DRR and audit-response checks are in Step 7, where those endpoints are built);
   - amount `"0"` returns 400;
   - `"1500.5"` is returned as `"1500.50"`;
   - adding a document to a receivable in UNDER_VERIFICATION returns 409 (the test sets the status directly);
