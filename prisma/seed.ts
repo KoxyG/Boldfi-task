@@ -19,7 +19,10 @@ const org = (companyName: string, registrationNumber: string, country: string, c
 });
 
 async function main(): Promise<void> {
-  if (process.env.NODE_ENV === 'production') throw new Error('Refusing to seed demo users in production');
+  const env = process.env.NODE_ENV;
+  if (env !== 'development' && env !== 'test') {
+    throw new Error(`Refusing to seed demo users: NODE_ENV must be "development" or "test" (got "${env ?? 'unset'}")`);
+  }
   const password = process.env.SEED_PASSWORD ?? '';
   if (password.length < 12) throw new Error('SEED_PASSWORD must be set and at least 12 characters');
   const passwordHash = await bcrypt.hash(password, Number(process.env.BCRYPT_COST ?? 12));
@@ -56,7 +59,8 @@ async function main(): Promise<void> {
       debtorId: u.debtorId ?? null,
       financingPartnerId: u.financingPartnerId ?? null,
     };
-    await prisma.user.upsert({ where: { email: u.email }, update: data, create: { email: u.email, ...data } });
+    // Never touch an existing user: a re-run must not reset credentials, role or a deactivation.
+    await prisma.user.upsert({ where: { email: u.email }, update: {}, create: { email: u.email, ...data } });
   }
 
   console.log(`Seeded ${users.length} demo users (password from SEED_PASSWORD).`);

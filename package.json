@@ -16,7 +16,7 @@
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"prisma/**/*.ts\"",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "test:e2e": "dotenv -e .env.test -- jest --config test/jest-e2e.json --runInBand",
+    "test:e2e": "dotenv -o -e .env.test -- jest --config test/jest-e2e.json --runInBand",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset --force",
     "db:seed": "prisma db seed"
