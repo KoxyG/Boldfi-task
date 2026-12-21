@@ -1,9 +1,8 @@
-import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
-import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { createValidationPipe } from './common/pipes/validation.factory';
 
 /** Shared by main.ts and the E2E tests so both run the same wiring. */
 export function configureApp(app: NestExpressApplication): void {
@@ -33,9 +32,8 @@ export function configureApp(app: NestExpressApplication): void {
       .filter(Boolean),
   });
 
-  // Step 3 replaces this with the shared validation factory (field-level `details`).
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
-  app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalPipes(createValidationPipe());
+  // The exception filter is registered as APP_FILTER in AppModule (it needs SecurityEventService).
 
   const document = SwaggerModule.createDocument(
     app,
