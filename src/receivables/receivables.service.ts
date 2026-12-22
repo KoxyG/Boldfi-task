@@ -7,6 +7,7 @@ import { definedFields } from '../common/defined-fields';
 import { Page } from '../common/dto/pagination.query';
 import { toDecimal, toMoney } from '../common/money';
 import { validationError } from '../common/pipes/validation.factory';
+import { Idempotency, runIdempotent } from '../idempotency/idempotency';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertOwnerOrAdmin, assertVisible, visibleTo } from './access';
 import { AddDocumentDto } from './dto/add-document.dto';
@@ -54,7 +55,7 @@ export class ReceivablesService {
     private readonly audit: AuditService,
   ) {}
 
-  async create(dto: CreateReceivableDto, actor: AuthUser) {
+  async create(dto: CreateReceivableDto, actor: AuthUser, idem?: Idempotency) {
     const terms: Terms = {
       originatorId: await this.resolveOriginator(dto, actor),
       debtorId: dto.debtorId,
@@ -67,8 +68,9 @@ export class ReceivablesService {
     await this.assertDebtorExists(this.prisma, terms.debtorId);
     const data = toData(terms);
 
+    // A replay returns before the duplicate check, so a keyed retry writes no DUPLICATE_REJECTED row.
     return this.rejectingDuplicates(actor, () =>
-      this.prisma.$transaction(async (tx) => {
+      this.prisma.$transaction((tx) => runIdempotent(tx, idem, async () => {
         await this.assertNotHardDuplicate(tx, terms);
         const match = await findPossibleDuplicate(tx, data);
         const row = await this.uniqueOrDuplicate(terms, () =>
@@ -88,7 +90,7 @@ export class ReceivablesService {
         // A new row starts unflagged; the audit row shows the flag being set.
         if (match) await this.recordFlagged(tx, { id: row.id, possibleDuplicate: false, duplicateOfId: null }, match.id, actor);
         return toReceivableResponse(row, actor);
-      }),
+      })),
     );
   }
 
@@ -159,7 +161,7 @@ export class ReceivablesService {
     );
   }
 
-  async addDocument(id: string, dto: AddDocumentDto, actor: AuthUser) {
+  async addDocument(id: string, dto: AddDocumentDto, actor: AuthUser, idem?: Idempotency) {
     return withLockedReceivable(this.prisma, id, async (tx, row) => {
       assertOwnerOrAdmin(actor, row);
       const open: ReceivableStatus[] = [ReceivableStatus.DRAFT, ReceivableStatus.SUBMITTED];
@@ -178,7 +180,7 @@ export class ReceivablesService {
         changes: { document: { old: null, new: { id: doc.id, type: doc.type, uri: doc.uri, sha256: doc.sha256 } } },
       });
       return doc;
-    });
+    }, idem);
   }
 
   /** An ORIGINATOR always creates for itself (the body value is ignored, §3). An ADMIN must name the originator. */

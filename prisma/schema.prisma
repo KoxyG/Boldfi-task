@@ -155,6 +155,7 @@ model User {
   financingsRecorded  Financing[]         @relation("FinancingRecordedBy")
   settlementsRecorded Settlement[]        @relation("SettlementRecordedBy")
   recoveryActions     RecoveryAction[]    @relation("RecoveryCreatedBy")
+  idempotencyKeys     IdempotencyKey[]
 
   @@map("app_user") // "user" is a reserved word in Postgres
 }
@@ -310,4 +311,20 @@ model SecurityEvent {
   @@index([type, createdAt])
   @@index([createdAt])
   @@map("security_event")
+}
+
+/// One row per (user, Idempotency-Key): the saved success response, replayed on retry.
+/// `response` is NULL only inside the transaction that claimed the key (idempotency design §4).
+model IdempotencyKey {
+  id          String   @id @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  key         String   @db.VarChar(255)
+  requestHash String   @map("request_hash") @db.Char(64)
+  response    Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, key], map: "idempotency_key_user_key")
+  @@map("idempotency_key")
 }

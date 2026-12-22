@@ -237,11 +237,12 @@ Every error uses the same shape. These are real responses:
 
 | Status | Meaning |
 |---|---|
-| 400 | Validation failed; `details` lists each field |
+| 400 | Validation failed; `details` lists each field (including an invalid `Idempotency-Key`) |
 | 401 | Missing, expired or invalid token |
 | 403 | Role or ownership forbids it (logged as a security event) |
 | 404 | No such resource |
 | 409 | Duplicate invoice, invalid status move, or unmet precondition |
+| 422 | `Idempotency-Key` already used with a different request |
 | 429 | Too many login attempts |
 
 ## Stack
@@ -325,6 +326,8 @@ The E2E global setup runs `prisma migrate reset` against **`boldfi_test` only**,
 | C: cross-originator read → 403 plus security event | `test/receivables.e2e-spec.ts` |
 | D: negative amount or due date before issue date → 400, nothing saved | `test/receivables.e2e-spec.ts` |
 
+Retry safety (`Idempotency-Key`: replay, concurrent retries, 422, rollback hand-off) is covered in `test/idempotency.e2e-spec.ts`; header parsing and the request hash in `src/idempotency/idempotency.spec.ts`.
+
 ## Demo logins
 
 Every account's password is the `SEED_PASSWORD` you set.
@@ -353,6 +356,8 @@ Every account's password is the `SEED_PASSWORD` you set.
 | `POST /receivables/:id/verifications` | ADMIN |
 | `POST /receivables/:id/transitions` | ORIGINATOR, FINANCING_PARTNER, ADMIN, per the state machine |
 | `GET /audit-logs`, `GET /security-events` | ADMIN |
+
+**Retries.** The four write `POST`s (create, documents, verifications, transitions) accept an optional `Idempotency-Key` header. A retry with the same key and body gets the first success response back and changes nothing, so a timed-out client can retry safely. Without the header, a retried create is rejected as a duplicate invoice and logged as one. Design: [docs/design/idempotency-keys-design.md](docs/design/idempotency-keys-design.md).
 
 **Visibility.**
 
@@ -418,6 +423,7 @@ src/
   originators/  debtors/
   receivables/     service, transitions, state machine, duplicate detector, DRR, access rules
   audit/           audit log, security events, admin read API
+  idempotency/     Idempotency-Key header, request hash, replay inside the write's transaction
   common/          money/date rules, validators, error filter, pagination
   config/          env validation
 test/              E2E suites (Supertest) + helpers; unit specs sit next to the code
@@ -448,6 +454,7 @@ docs/              design, ERD, architecture, delivery plan, test results, Postm
 - **npm audit.** It reports 4 high findings, all in the Prisma **CLI** (`prisma` → `@prisma/config` → `effect`, `deepmerge-ts`). The CLI is a dev dependency; `@prisma/client` lists it as an optional peer, so `npm audit --omit=dev` still shows it, but the running app never loads it. The fix is Prisma 7, a major upgrade that is out of scope here. There are also 19 moderate findings in Jest and Nest CLI dev tooling.
 - **Prisma deprecation warning.** Prisma warns that `package.json#prisma` (the seed config) is deprecated in favour of `prisma.config.ts`. The warning is harmless on 6.x.
 - **Single currency per receivable.** There is no FX. Financing and settlement amounts must use the receivable's currency.
+- **Idempotency keys never expire.** Every keyed write leaves a row with the saved response. Production would expire keys after 24 hours. A replay is not marked by a response header.
 
 ## Third-party code and AI disclosure
 

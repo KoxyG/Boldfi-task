@@ -6,6 +6,7 @@ import { toDateOnly, todayUtc } from '../common/dates';
 import { SecurityException } from '../common/exceptions/security.exception';
 import { toDecimal, toMoney } from '../common/money';
 import { validationError } from '../common/pipes/validation.factory';
+import { Idempotency } from '../idempotency/idempotency';
 import { PrismaService } from '../prisma/prisma.service';
 import { accessDenied } from './access';
 import { AddVerificationDto } from './dto/add-verification.dto';
@@ -24,7 +25,7 @@ export class TransitionsService {
   ) {}
 
   /** POST /receivables/:id/transitions (§5). */
-  async transition(id: string, dto: TransitionDto, actor: AuthUser) {
+  async transition(id: string, dto: TransitionDto, actor: AuthUser, idem?: Idempotency) {
     return withLockedReceivable(this.prisma, id, async (tx, row) => {
       const financing = await tx.financing.findUnique({ where: { receivableId: id }, select: { financingPartnerId: true } });
       this.assertMayAct(actor, row, financing?.financingPartnerId ?? null, dto.toStatus); // 403 ACCESS_DENIED
@@ -60,11 +61,11 @@ export class TransitionsService {
       });
       await this.recordSideEffects(tx, row, dto, actor);
       return toReceivableResponse(updated, actor);
-    });
+    }, idem);
   }
 
   /** POST /receivables/:id/verifications: ADMIN, while UNDER_VERIFICATION only. */
-  async addVerification(id: string, dto: AddVerificationDto, actor: AuthUser) {
+  async addVerification(id: string, dto: AddVerificationDto, actor: AuthUser, idem?: Idempotency) {
     return withLockedReceivable(this.prisma, id, async (tx, row) => {
       if (row.status !== S.UNDER_VERIFICATION) {
         throw new ConflictException(`Verifications can only be recorded while UNDER_VERIFICATION (current status ${row.status})`);
@@ -81,7 +82,7 @@ export class TransitionsService {
         changes: { verification: { old: null, new: { id: v.id, outcome: v.outcome, findings: v.findings } } },
       });
       return v;
-    });
+    }, idem);
   }
 
   /**
