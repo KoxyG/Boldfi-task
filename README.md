@@ -452,7 +452,5 @@ docs/              design, ERD, architecture, delivery plan, test results, Postm
 ## Third-party code and AI disclosure
 
 - Open-source libraries only, as listed in `package.json`. No code was copied from other projects.
-- **AI assistance:** I built this with **Claude Code** (Anthropic) as a pair programmer. Claude drafted the design doc, the code, the tests and this README in small steps. I reviewed each step and approved it before it was saved and committed.
-- Claude's automated code and security review ran on each PR.
 - The design doc was reviewed with the EGM review plugin; its reports are in [docs/reviews/egm/](docs/reviews/egm/).
 - I own the design decisions and trade-offs, and the final code.
