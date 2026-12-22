@@ -81,6 +81,7 @@ flowchart LR
 | `parties` (`originators`, `debtors`) | Organisation records; contact-only self-service edits | `audit` |
 | `receivables` | Create and edit, documents, verifications, **state machine** (`receivable-state-machine.ts`), transitions with preconditions, duplicate detection, visibility rules, **DRR** | `audit`, `parties` |
 | `audit` | `audit_log` and `security_event` writes in the caller's transaction; admin read APIs | `prisma` |
+| `idempotency` | `Idempotency-Key` header parsing, request fingerprint, claim-and-replay inside the write's transaction | `prisma` |
 | `common` | Money and date types, validators, error filter (`{statusCode, error, message, details}`), pagination | — |
 | `prisma` | DB client, `withLockedReceivable` row-lock helper | — |
 
@@ -89,7 +90,7 @@ Rules: modules call each other only through exported services. No module touches
 ## 4. How modules communicate
 
 1. **Client → API:** HTTPS REST/JSON under `/api/v1`, Bearer JWT, OpenAPI contract at `/docs`.
-2. **Inside the API:** synchronous in-process calls through Nest dependency injection. A write runs in **one database transaction**: lock the receivable row (`SELECT … FOR UPDATE`), check the rules, change the data, write the audit row, commit. Either everything is recorded or nothing is.
+2. **Inside the API:** synchronous in-process calls through Nest dependency injection. A write runs in **one database transaction**: claim the `Idempotency-Key` if one was sent (a retry returns the saved response here), lock the receivable row (`SELECT … FOR UPDATE`), check the rules, change the data, write the audit row, save the response for the key, commit. Either everything is recorded or nothing is.
 3. **API → asynchronous consumers (target):** the same transaction inserts an `outbox` row. The worker relays it to a queue, then to notifications and partner webhooks, with retries and idempotency keys. No event is sent for a change that rolled back, and none is lost for one that committed.
 4. **Integrations → API (target):** signed webhooks (bank or payment settlement, verification results). Each is checked for its signature, stored by provider event id so a replay is ignored, then applied through the same transition service as a `SYSTEM` actor.
 

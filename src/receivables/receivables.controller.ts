@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import type { AuthUser } from '../auth/auth-user';
 import { ANY_ROLE, CurrentUser, Roles } from '../auth/decorators';
+import { ApiIdempotencyKey, Idempotency, IdempotencyHeader } from '../idempotency/idempotency';
 import { AddDocumentDto } from './dto/add-document.dto';
 import { AddVerificationDto } from './dto/add-verification.dto';
 import { CreateReceivableDto } from './dto/create-receivable.dto';
@@ -26,8 +27,9 @@ export class ReceivablesController {
   /** ORIGINATOR: for itself (originatorId is ignored). ADMIN: originatorId is required. */
   @Roles(Role.ORIGINATOR, Role.ADMIN)
   @Post()
-  create(@Body() dto: CreateReceivableDto, @CurrentUser() actor: AuthUser) {
-    return this.receivables.create(dto, actor);
+  @ApiIdempotencyKey()
+  create(@Body() dto: CreateReceivableDto, @CurrentUser() actor: AuthUser, @IdempotencyHeader() idem?: Idempotency) {
+    return this.receivables.create(dto, actor, idem);
   }
 
   /** Only the receivables the caller may see (§3), newest first. */
@@ -60,22 +62,40 @@ export class ReceivablesController {
   /** Owning ORIGINATOR or ADMIN, in DRAFT or SUBMITTED only. */
   @Roles(Role.ORIGINATOR, Role.ADMIN)
   @Post(':id/documents')
-  addDocument(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AddDocumentDto, @CurrentUser() actor: AuthUser) {
-    return this.receivables.addDocument(id, dto, actor);
+  @ApiIdempotencyKey()
+  addDocument(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddDocumentDto,
+    @CurrentUser() actor: AuthUser,
+    @IdempotencyHeader() idem?: Idempotency,
+  ) {
+    return this.receivables.addDocument(id, dto, actor, idem);
   }
 
   /** ADMIN, while UNDER_VERIFICATION only. */
   @Roles(Role.ADMIN)
   @Post(':id/verifications')
-  addVerification(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AddVerificationDto, @CurrentUser() actor: AuthUser) {
-    return this.transitions.addVerification(id, dto, actor);
+  @ApiIdempotencyKey()
+  addVerification(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddVerificationDto,
+    @CurrentUser() actor: AuthUser,
+    @IdempotencyHeader() idem?: Idempotency,
+  ) {
+    return this.transitions.addVerification(id, dto, actor, idem);
   }
 
   /** Moves the receivable to toStatus (§5) and returns it. */
   @Roles(Role.ORIGINATOR, Role.FINANCING_PARTNER, Role.ADMIN)
   @Post(':id/transitions')
   @HttpCode(200)
-  transition(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TransitionDto, @CurrentUser() actor: AuthUser) {
-    return this.transitions.transition(id, dto, actor);
+  @ApiIdempotencyKey()
+  transition(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TransitionDto,
+    @CurrentUser() actor: AuthUser,
+    @IdempotencyHeader() idem?: Idempotency,
+  ) {
+    return this.transitions.transition(id, dto, actor, idem);
   }
 }

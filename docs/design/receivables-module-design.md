@@ -66,6 +66,7 @@ Receivable 1─0..1 Financing *─1 FinancingPartner
 Receivable 1─0..1 Settlement
 Receivable 1─* RecoveryAction
 User *─0..1 Originator | Debtor | FinancingPartner (exactly one link, none for ADMIN)
+User 1─* IdempotencyKey (one saved success response per Idempotency-Key)
 AuditLog, SecurityEvent: append-only, reference entities by type + id
 ```
 The full field list lives in `prisma/schema.prisma` (conventions in §14.3), and a Mermaid ER
@@ -103,6 +104,10 @@ ISO 4217 codes (NGN, USD, EUR, GBP, KES, GHS, ZAR).
 to one organisation). Financing partners and the demo users are created by the seed script
 (see §14 Step 2 for the list).
 
+**Idempotency keys:** `idempotency_key` stores, per user and `Idempotency-Key`, a hash of the
+request and the first success response, so a retry is replayed instead of run again. Design:
+[Idempotency keys](idempotency-keys-design.md).
+
 ## 5. Receivable lifecycle
 ```
 DRAFT ─────────────────► SUBMITTED
@@ -133,7 +138,8 @@ REJECTED, SETTLED: terminal
 - **Errors:** a move that is not in the table returns 409 naming the current and requested
   status. A caller with the wrong role or partner gets 403 plus a security event. Checks
   run in this order: 401 (authentication) → 403 `ROLE_DENIED` (role) → 400 (body
-  validation) → 404 → 403 `ACCESS_DENIED` (ownership) → 409 (transition or precondition).
+  validation, then the `Idempotency-Key` header) → replay, or 422 for a key reused with a
+  different request → 404 → 403 `ACCESS_DENIED` (ownership) → 409 (transition or precondition).
   As a result, a cross-tenant request with an invalid body gets a 400 and writes no
   security event.
 - **Concurrency:** every write to a receivable or its child rows (transition, PATCH, adding a
@@ -280,6 +286,12 @@ Base path `/api/v1`. Swagger UI is at `/docs`. The Postman collection and enviro
 | GET | /audit-logs, /security-events | ADMIN |
 | GET | /health | public |
 
+**Idempotency-Key:** optional on `POST /receivables`, `POST /receivables/:id/documents`,
+`POST /receivables/:id/verifications` and `POST /receivables/:id/transitions`. A retry with the
+same key and body returns the first success response and writes nothing; the same key with a
+different body is 422; an invalid key (not 1–255 visible ASCII characters) is 400. Keys are per
+user. See [Idempotency keys](idempotency-keys-design.md).
+
 An owner who sends a non-contact field gets 403 and an ACCESS_DENIED event. Registration
 numbers are stored trimmed and upper-cased.
 
@@ -364,6 +376,7 @@ the seed. Every test creates its own uniquely named data.
 | DRR audit history is not paginated | fine at prototype volume | paginate or cap |
 | Free-text reasons on audit rows are visible to the receivable's parties in the DRR (only `DUPLICATE_*` rows are hidden), so an admin who mentions another party's receivable in a reason leaks it | documented in the API (`reason` field description) | structured reason codes |
 | Audit rows written in one transaction share a timestamp (Postgres `now()` is the transaction start), so their order within that transaction is not kept | ordered by id as a tie-break; status changes are each in their own transaction, so their order is kept | a per-row sequence column |
+| Idempotency keys never expire, and the table grows | accepted at prototype volume | expire after 24 h with a purge job; a tombstone if late retries matter |
 
 ## 14. Implementation plan
 Each step is one commit. A step is done when every **Done when** check passes; checks marked
@@ -406,6 +419,7 @@ src/
              roles.guard, roles.decorator, public.decorator, current-user.decorator,
              login-throttler.guard
   audit/     audit.module, audit.service, security-event.service, audit.controller
+  idempotency/ idempotency.ts       Idempotency-Key parser, request fingerprint, runIdempotent
   users/ originators/ debtors/     <name>.module, .controller, .service, dto/
   receivables/
     receivables.module, receivables.controller, receivables.service, dto/
