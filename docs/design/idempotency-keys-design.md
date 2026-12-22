@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft v2, revised after EGM review stages 5–9 (2026-12-22) |
+| Status | Implemented in `feat/idempotency-keys` (2026-12-22). Revised after an EGM design review (stages 5–9); review reports not kept in the repo |
 | Extends | [Receivables module design](receivables-module-design.md) |
 | Branch | `feat/idempotency-keys` |
 
